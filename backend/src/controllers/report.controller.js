@@ -1,4 +1,5 @@
 const service = require('../services/report.service');
+const endOfDayService = require('../services/endOfDay.service');
 const asyncHandler = require('../utils/asyncHandler');
 
 const summary = asyncHandler(async (req, res) => res.json(await service.summary(req.query)));
@@ -8,4 +9,6 @@ const byCategory = asyncHandler(async (req, res) => res.json(await service.byCat
 const byCashier = asyncHandler(async (req, res) => res.json(await service.byCashier(req.query)));
 const reorder = asyncHandler(async (req, res) => res.json(await service.reorderReport()));
 
-module.exports = { summary, trend, topProducts, byCategory, byCashier, reorder };
+const endOfDay = asyncHandler(async (req, res) => res.json(await endOfDayService.endOfDay(req.query)));
+
+module.exports = { endOfDay, summary, trend, topProducts, byCategory, byCashier, reorder };

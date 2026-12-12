@@ -1,9 +1,22 @@
 const { z } = require('zod');
 
-const saleItemInputSchema = z.object({
-  productId: z.string().uuid('Invalid product id'),
-  quantity: z.number().positive('Quantity must be greater than zero'),
-});
+// Each line is either a real product (by id + quantity) or a configurable
+// quick key (e.g. "Lotto Sold") by id, with an amount only if that key
+// doesn't have a fixed price — see sale.service.js for how these merge.
+const saleItemInputSchema = z
+  .object({
+    productId: z.string().uuid('Invalid product id').optional(),
+    quantity: z.number().positive('Quantity must be greater than zero').optional(),
+    quickKeyId: z.string().uuid('Invalid quick key id').optional(),
+    amount: z.number().positive('Amount must be greater than zero').optional(),
+  })
+  .refine((item) => Boolean(item.productId) !== Boolean(item.quickKeyId), {
+    message: 'Each line needs exactly one of productId or quickKeyId',
+  })
+  .refine((item) => !item.productId || typeof item.quantity === 'number', {
+    message: 'quantity is required when productId is set',
+    path: ['quantity'],
+  });
 
 const createSaleSchema = z
   .object({

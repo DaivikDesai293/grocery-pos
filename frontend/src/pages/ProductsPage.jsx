@@ -135,7 +135,14 @@ export default function ProductsPage() {
                     </div>
                   </td>
                   <td className="px-4 py-2 text-gray-600">{product.category?.name || '—'}</td>
-                  <td className="px-4 py-2 text-right">{formatMoney(product.sellPrice)}</td>
+                  <td className="px-4 py-2 text-right">
+                    {formatMoney(product.sellPrice)}
+                    {product.dealQuantity && product.dealPrice != null && (
+                      <div className="text-xs font-medium text-emerald-600">
+                        {product.dealQuantity} for {formatMoney(product.dealPrice)}
+                      </div>
+                    )}
+                  </td>
                   <td className={`px-4 py-2 text-right font-medium ${isLow ? 'text-amber-600' : 'text-gray-900'}`}>
                     {product.quantityOnHand} {product.unit}
                     {isLow && ' ⚠'}

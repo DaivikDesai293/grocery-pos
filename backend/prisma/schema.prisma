@@ -44,6 +44,24 @@ enum SaleStatus {
   REFUNDED
 }
 
+/// What a configurable department "quick key" button does when pressed.
+enum QuickKeyAction {
+  SALE_LINE // adds a manually-priced line to the current sale (e.g. Lotto Sold, Propane)
+  TILL_PAYOUT // cash leaves the drawer, not tied to a sale (e.g. Lotto Paid on a winning ticket)
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+/// Cash moving in/out of the till outside of a normal sale — a TILL_PAYOUT
+/// quick key, or a manual paid-in/paid-out a manager keys in directly.
+enum TillTransactionType {
+  PAID_IN
+  PAID_OUT
+}
+
 /// Employees / system users who can log in to the POS or the admin/mobile app.
 model User {
   id           String   @id @default(uuid())
@@ -55,9 +73,12 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  sales          Sale[]
-  stockMovements StockMovement[]
-  refreshTokens  RefreshToken[]
+  sales            Sale[]
+  stockMovements   StockMovement[]
+  refreshTokens    RefreshToken[]
+  shifts           Shift[]           @relation("ShiftCashier")
+  shiftsClosed     Shift[]           @relation("ShiftClosedBy")
+  tillTransactions TillTransaction[]
 
   @@map("users")
 }
@@ -115,6 +136,11 @@ model Product {
   reorderThreshold Decimal  @default(0) @map("reorder_threshold") @db.Decimal(10, 3)
   reorderQuantity  Decimal  @default(0) @map("reorder_quantity") @db.Decimal(10, 3)
   active           Boolean  @default(true)
+
+  // Optional multi-buy pricing: "buy dealQuantity for dealPrice" (e.g. 2 for $5.00).
+  // Both null = no deal, just sellPrice x quantity as usual. See utils/dealPricing.js.
+  dealQuantity Int?     @map("deal_quantity")
+  dealPrice    Decimal? @map("deal_price") @db.Decimal(10, 2)
 
   categoryId String?   @map("category_id")
   category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -175,6 +201,8 @@ model Sale {
   cashier    User      @relation(fields: [cashierId], references: [id], onDelete: Restrict)
   customerId String?   @map("customer_id")
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shiftId    String?   @map("shift_id") // which till this sale was rung up on
+  shift      Shift?    @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   subtotal      Decimal @db.Decimal(10, 2)
   taxTotal      Decimal @map("tax_total") @db.Decimal(10, 2)
@@ -201,21 +229,111 @@ model Sale {
 
 /// A line item on a sale. Price/name/tax are snapshotted at sale time so a
 /// later price change never rewrites history on old receipts/reports.
+///
+/// Exactly one of `productId` / `departmentId` is set — a real scanned
+/// product, or a quick-key line (e.g. "Lotto Sold") with no backing product
+/// at all. Enforced in sale.service.js, the same place that already enforces
+/// "only a manager can discount a sale" (see docs/SECURITY.md) — not every
+/// rule here is a route-level or DB-level constraint.
 model SaleItem {
-  id          String  @id @default(uuid())
-  saleId      String  @map("sale_id")
-  sale        Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  productId   String  @map("product_id")
-  product     Product @relation(fields: [productId], references: [id], onDelete: Restrict)
-  productName String  @map("product_name")
-  quantity    Decimal @db.Decimal(10, 3)
-  unitPrice   Decimal @map("unit_price") @db.Decimal(10, 2)
-  taxRate     Decimal @map("tax_rate") @db.Decimal(5, 4)
-  lineTotal   Decimal @map("line_total") @db.Decimal(10, 2)
+  id              String      @id @default(uuid())
+  saleId          String      @map("sale_id")
+  sale            Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId       String?     @map("product_id")
+  product         Product?    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  departmentId    String?     @map("department_id")
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  productName     String      @map("product_name") // real product name, or the quick-key label
+  quantity        Decimal     @db.Decimal(10, 3)
+  unitPrice       Decimal     @map("unit_price") @db.Decimal(10, 2)
+  taxRate         Decimal     @map("tax_rate") @db.Decimal(5, 4)
+  lineTotal       Decimal     @map("line_total") @db.Decimal(10, 2)
+  dealDescription String?     @map("deal_description") // snapshot note, e.g. "2 for $5.00"
 
   @@index([saleId])
   @@index([productId])
+  @@index([departmentId])
   @@map("sale_items")
+}
+
+/// A reporting/tax bucket for things that aren't real scanned products —
+/// lottery, money orders, propane exchange, and similar. Quick keys (below)
+/// point at one of these; reports can total sales by department.
+model Department {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  taxable   Boolean  @default(false)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  quickKeys        QuickKey[]
+  saleItems        SaleItem[]
+  tillTransactions TillTransaction[]
+
+  @@map("departments")
+}
+
+/// A configurable POS button — "Lotto Sold", "Lotto Paid", "Propane", etc.
+/// Managers create/edit these in the Back Office; no code change needed for
+/// a new one. `action` decides what pressing it does at checkout.
+model QuickKey {
+  id           String         @id @default(uuid())
+  label        String
+  departmentId String         @map("department_id")
+  department   Department     @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  action       QuickKeyAction
+  fixedAmount  Decimal?       @map("fixed_amount") @db.Decimal(10, 2) // null = cashier types the amount
+  color        String? // optional UI accent, e.g. "#16a34a"
+  sortOrder    Int            @default(0) @map("sort_order")
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  @@index([departmentId])
+  @@map("quick_keys")
+}
+
+/// One cashier's till, start to finish. Every sale during the shift is
+/// tagged to it, so end-of-shift can reconcile expected vs. counted cash.
+model Shift {
+  id            String      @id @default(uuid())
+  cashierId     String      @map("cashier_id")
+  cashier       User        @relation("ShiftCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  startingFloat Decimal     @map("starting_float") @db.Decimal(10, 2)
+  countedCash   Decimal?    @map("counted_cash") @db.Decimal(10, 2)
+  status        ShiftStatus @default(OPEN)
+  openedAt      DateTime    @default(now()) @map("opened_at")
+  closedAt      DateTime?   @map("closed_at")
+  closedById    String?     @map("closed_by_id")
+  closedBy      User?       @relation("ShiftClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  notes         String?
+
+  sales            Sale[]
+  tillTransactions TillTransaction[]
+
+  @@index([cashierId])
+  @@index([status])
+  @@map("shifts")
+}
+
+/// Cash in/out of the drawer that isn't a sale: a TILL_PAYOUT quick key
+/// (e.g. paying out a winning lottery ticket) or a manual paid-in/paid-out.
+model TillTransaction {
+  id           String              @id @default(uuid())
+  shiftId      String              @map("shift_id")
+  shift        Shift               @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  type         TillTransactionType
+  amount       Decimal             @db.Decimal(10, 2) // always positive; `type` gives the direction
+  departmentId String?             @map("department_id")
+  department   Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  reason       String
+  userId       String              @map("user_id")
+  user         User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt    DateTime            @default(now()) @map("created_at")
+
+  @@index([shiftId])
+  @@map("till_transactions")
 }
 
 /// Single-row table of store-wide settings shown on receipts and reports.

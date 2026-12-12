@@ -18,4 +18,8 @@ const topProductsQuerySchema = z
   .object({ ...rangeShape, limit: z.coerce.number().int().min(1).max(50).optional().default(10) })
   .refine(rangeRefinement, rangeRefinementOpts);
 
-module.exports = { rangeQuerySchema, topProductsQuerySchema };
+const endOfDayQuerySchema = z.object({
+  date: z.string().regex(ymdRegex, 'date must be YYYY-MM-DD').optional(),
+});
+
+module.exports = { rangeQuerySchema, topProductsQuerySchema, endOfDayQuerySchema };

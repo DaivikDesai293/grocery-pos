@@ -5,8 +5,11 @@ import { formatMoney, formatDateTime, formatQuantity } from '../../utils/format'
  * `no-print` classes (see index.css) hide everything else when the cashier
  * hits Print, so what comes out of the printer is just this, sized for
  * 80mm thermal paper.
+ *
+ * `isCopy` marks a reprint ("*** COPY ***") so it can't be mistaken for the
+ * original; `doneLabel` renames the second button for that case.
  */
-export default function Receipt({ sale, storeSettings, onNewSale }) {
+export default function Receipt({ sale, storeSettings, onNewSale, isCopy = false, doneLabel = 'New sale' }) {
   return (
     <div>
       <div className="print-area mx-auto max-w-sm rounded-lg border border-gray-200 bg-white p-6 font-mono text-sm">
@@ -14,6 +17,7 @@ export default function Receipt({ sale, storeSettings, onNewSale }) {
           <div className="text-base font-bold">{storeSettings?.storeName || 'Corner Grocery'}</div>
           {storeSettings?.address && <div className="text-xs">{storeSettings.address}</div>}
           {storeSettings?.phone && <div className="text-xs">{storeSettings.phone}</div>}
+          {isCopy && <div className="mt-1 text-xs font-bold tracking-widest">*** COPY ***</div>}
         </div>
         <div className="my-3 border-t border-dashed border-gray-400" />
         <div className="flex justify-between text-xs">
@@ -21,6 +25,9 @@ export default function Receipt({ sale, storeSettings, onNewSale }) {
           <span>{formatDateTime(sale.createdAt)}</span>
         </div>
         <div className="text-xs">Cashier: {sale.cashier?.name || '—'}</div>
+        {sale.status && sale.status !== 'COMPLETED' && (
+          <div className="mt-1 text-xs font-bold">*** {sale.status} ***</div>
+        )}
         <div className="my-3 border-t border-dashed border-gray-400" />
 
         <div className="space-y-1">
@@ -33,6 +40,12 @@ export default function Receipt({ sale, storeSettings, onNewSale }) {
                   {formatQuantity(item.quantity, item.quantity % 1 !== 0 ? 'kg' : 'each')} ×{' '}
                   {formatMoney(item.unitPrice)}
                 </span>
+                {item.dealDescription && (
+                  <>
+                    <br />
+                    <span className="text-xs text-gray-500">Deal: {item.dealDescription}</span>
+                  </>
+                )}
               </span>
               <span>{formatMoney(item.lineTotal)}</span>
             </div>
@@ -61,7 +74,7 @@ export default function Receipt({ sale, storeSettings, onNewSale }) {
           </div>
           <div className="my-2 border-t border-dashed border-gray-400" />
           <div className="flex justify-between">
-            <span>{sale.paymentMethod}</span>
+            <span>{sale.paymentMethod === 'CARD' ? 'DEBIT / CARD' : sale.paymentMethod}</span>
             <span />
           </div>
           {sale.paymentMethod === 'CASH' && (
@@ -95,7 +108,7 @@ export default function Receipt({ sale, storeSettings, onNewSale }) {
           onClick={onNewSale}
           className="flex-1 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
         >
-          New sale
+          {doneLabel}
         </button>
       </div>
     </div>

@@ -3,7 +3,7 @@ const controller = require('../controllers/report.controller');
 const requireAuth = require('../middleware/auth');
 const requireRole = require('../middleware/requireRole');
 const validate = require('../middleware/validate');
-const { rangeQuerySchema, topProductsQuerySchema } = require('../validation/report.schemas');
+const { rangeQuerySchema, topProductsQuerySchema, endOfDayQuerySchema } = require('../validation/report.schemas');
 
 const router = Router();
 
@@ -16,5 +16,6 @@ router.get('/top-products', validate(topProductsQuerySchema, 'query'), controlle
 router.get('/by-category', validate(rangeQuerySchema, 'query'), controller.byCategory);
 router.get('/by-cashier', validate(rangeQuerySchema, 'query'), controller.byCashier);
 router.get('/reorder', controller.reorder);
+router.get('/end-of-day', validate(endOfDayQuerySchema, 'query'), controller.endOfDay);
 
 module.exports = router;

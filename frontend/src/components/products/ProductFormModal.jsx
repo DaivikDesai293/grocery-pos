@@ -16,6 +16,8 @@ export default function ProductFormModal({ product, categories, suppliers, onClo
     unit: product?.unit || 'each',
     costPrice: product?.costPrice ?? '',
     sellPrice: product?.sellPrice ?? '',
+    dealQuantity: product?.dealQuantity ?? '',
+    dealPrice: product?.dealPrice ?? '',
     taxRatePercent: product ? Number(product.taxRate) * 100 : 0,
     quantityOnHand: product?.quantityOnHand ?? 0,
     reorderThreshold: product?.reorderThreshold ?? 0,
@@ -43,6 +45,10 @@ export default function ProductFormModal({ product, categories, suppliers, onClo
       unit: form.unit,
       costPrice: Number(form.costPrice),
       sellPrice: Number(form.sellPrice),
+      // Multi-buy deal, e.g. dealQuantity 2 + dealPrice 5.00 = "2 for $5.00".
+      // Both blank means no deal; the backend rejects just one being set.
+      dealQuantity: form.dealQuantity === '' ? null : Number(form.dealQuantity),
+      dealPrice: form.dealPrice === '' ? null : Number(form.dealPrice),
       taxRate: Number(form.taxRatePercent) / 100,
       reorderThreshold: Number(form.reorderThreshold),
       reorderQuantity: Number(form.reorderQuantity),
@@ -122,6 +128,33 @@ export default function ProductFormModal({ product, categories, suppliers, onClo
             className={inputCls}
           />
         </Field>
+        <Field label="Deal quantity (optional)">
+          <input
+            type="number"
+            step="1"
+            min="2"
+            placeholder="e.g. 2"
+            value={form.dealQuantity}
+            onChange={(e) => set('dealQuantity', e.target.value)}
+            className={inputCls}
+          />
+        </Field>
+        <Field label="Deal price for that quantity ($)">
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="e.g. 5.00"
+            value={form.dealPrice}
+            onChange={(e) => set('dealPrice', e.target.value)}
+            className={inputCls}
+          />
+        </Field>
+        <p className="text-xs text-gray-500 sm:col-span-2">
+          Fill in both to set a multi-buy deal (e.g. 2 and $5.00 = "2 for $5.00"). Leave both blank for no deal —
+          buying fewer than the deal quantity always charges the regular sell price.
+        </p>
+
         {!isEdit && (
           <Field label="Starting quantity on hand">
             <input

@@ -6,6 +6,8 @@ const NAV_ITEMS = [
   { to: '/sales', label: 'Sales History', roles: null },
   { to: '/products', label: 'Products', roles: ['ADMIN', 'MANAGER'] },
   { to: '/catalog', label: 'Categories & Suppliers', roles: ['ADMIN', 'MANAGER'] },
+  { to: '/quick-keys', label: 'Quick Keys', roles: ['ADMIN', 'MANAGER'] },
+  { to: '/end-of-day', label: 'End of Day', roles: ['ADMIN', 'MANAGER'] },
   { to: '/reports', label: 'Reports', roles: ['ADMIN', 'MANAGER'] },
   { to: '/users', label: 'Staff', roles: ['ADMIN'] },
   { to: '/settings', label: 'Settings', roles: ['ADMIN'] },

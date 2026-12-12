@@ -12,6 +12,8 @@ router.use(requireAuth);
 // Any logged-in role can ring up a sale — that's the whole point of a POS.
 router.post('/', validate(createSaleSchema), controller.create);
 router.get('/', validate(listSalesQuerySchema, 'query'), controller.list);
+// Reprint last receipt: the caller's own most recent sale. Must stay above /:id.
+router.get('/last', controller.getLast);
 router.get('/:id', controller.getById);
 
 // Voiding is a manager-level control, deliberately separate from creating sales.
